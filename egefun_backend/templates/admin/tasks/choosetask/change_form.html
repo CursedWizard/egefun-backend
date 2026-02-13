@@ -1,0 +1,199 @@
+{% extends "admin/base_site.html" %}
+{% load i18n admin_urls static admin_modify %}
+
+{% block extrahead %}{{ block.super }}
+<script src="{% url 'admin:jsi18n' %}"></script>
+{{ media }}
+{% endblock %}
+
+{% block extrastyle %}{{ block.super }}<link rel="stylesheet" type="text/css" href="{% static "admin/css/forms.css" %}">{% endblock %}
+
+{% block coltype %}colM{% endblock %}
+
+{% block bodyclass %}{{ block.super }} app-{{ opts.app_label }} model-{{ opts.model_name }} change-form{% endblock %}
+
+{% if not is_popup %}
+{% block breadcrumbs %}
+<div class="breadcrumbs">
+<a href="{% url 'admin:index' %}">{% translate 'Home' %}</a>
+&rsaquo; <a href="{% url 'admin:app_list' app_label=opts.app_label %}">{{ opts.app_config.verbose_name }}</a>
+&rsaquo; {% if has_view_permission %}<a href="{% url opts|admin_urlname:'changelist' %}">{{ opts.verbose_name_plural|capfirst }}</a>{% else %}{{ opts.verbose_name_plural|capfirst }}{% endif %}
+&rsaquo; {% if add %}{% blocktranslate with name=opts.verbose_name %}Add {{ name }}{% endblocktranslate %}{% else %}{{ original|truncatewords:"18" }}{% endif %}
+</div>
+{% endblock %}
+{% endif %}
+
+{% block content %}<div id="content-main">
+{% block object-tools %}
+{% if change %}{% if not is_popup %}
+  <ul class="object-tools">
+    {% block object-tools-items %}
+      {% change_form_object_tools %}
+    {% endblock %}
+  </ul>
+{% endif %}{% endif %}
+{% endblock %}
+<form {% if has_file_field %}enctype="multipart/form-data" {% endif %}{% if form_url %}action="{{ form_url }}" {% endif %}method="post" id="{{ opts.model_name }}_form" novalidate>{% csrf_token %}{% block form_top %}{% endblock %}
+<div>
+{% if is_popup %}<input type="hidden" name="{{ is_popup_var }}" value="1">{% endif %}
+{% if to_field %}<input type="hidden" name="{{ to_field_var }}" value="{{ to_field }}">{% endif %}
+{% if save_on_top %}{% block submit_buttons_top %}{% submit_row %}{% endblock %}{% endif %}
+{% if errors %}
+    <p class="errornote">
+    {% if errors|length == 1 %}{% translate "Please correct the error below." %}{% else %}{% translate "Please correct the errors below." %}{% endif %}
+    </p>
+    {{ adminform.form.non_field_errors }}
+{% endif %}
+
+{% block field_sets %}
+{% for fieldset in adminform %}
+  {% include "admin/includes/fieldset.html" %}
+{% endfor %}
+{% endblock %}
+
+<div style="margin-bottom: 30px;">
+<style>
+.module {
+  margin-bottom: 0px;
+}
+
+.flexRow {
+  display: flex;
+  flex-direction: row;
+  gap: 12px;
+}
+
+.alignCenter {
+  align-items: center;
+}
+
+.button-secondary {
+  display: block;
+  cursor: pointer;
+  padding: 3px 12px;
+  background: var(--object-tools-bg);
+  color: var(--object-tools-fg);
+  font-weight: 400;
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  border-radius: 15px;
+  border: none;
+  height: 26px;
+  transition: color 0.15s, background 0.15s;
+}
+
+.button-secondary:hover {
+  background-color: var(--object-tools-hover-bg);
+  transition: color 0.15s, background 0.15s;
+}
+
+.image-button {
+  cursor: pointer;
+  background-color: transparent;
+  border: none;
+  height: 24px;
+  width: 24px;
+}
+
+  .sp-between {
+    justify-content: space-between;
+  }
+
+  .option-table {
+    width: 240px;
+    margin-bottom: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+</style>
+<div class="form-row field-id">
+  <h2 style="font-size: 14px;">Options</h2>
+  <div id="options-table" class="option-table">
+  {% for option in options %}
+    <div id="option-{{option.id}}" class="option flexRow alignCenter sp-between">
+      <div>
+        <input id="radio-{{option.id}}" type="radio" name="answer" value="{{ option.option }}" {% if option.option == answer.option %} checked="" {% endif %}>
+        <input type="hidden" name="option" value="{{ option.option }}" />
+        <label style="margin-left: 6px;" for="radio-{{option.id}}">{{ option.option }}</label>
+      </div>
+
+      <button onclick="removeOption({{option.id}})" class="image-button flexRow alignCenter">
+        <img src="/static/admin/img/icon-deletelink.svg" alt="Add">
+      </button>
+    </div>
+  {% endfor %}
+  </div>
+
+  <div class="flexRow alignCenter">
+    <input id="new-option-name" style="width: 170px;" type="text" class="vTextField" maxlength="200">
+    <button type="button" id="add-option" onclick="addOption()" class="button-secondary">
+      Add option
+    </button>
+  </div>
+</div>
+
+<script>
+  let last_id = 0;
+  function removeOption(id) {
+    const optionElement = document.getElementById(`option-${id}`);
+    optionElement.remove();
+  }
+
+  function addOption() {
+      const nameInputEl = document.getElementById("new-option-name");
+      const optionName = nameInputEl.value;
+      document.getElementById("options-table").insertAdjacentHTML('beforeend', getNewOption(last_id++, optionName));
+      nameInputEl.value = "";
+    }
+
+  function getNewOption(id, name) {
+      const removeId = `'new-${id}'`;
+    return `<div id="option-new-${id}" class="option flexRow alignCenter sp-between">` +
+            `<div>` +
+              `<input id="radio-new-${id}" type="radio" name="answer" value="${name}"/>` +
+              `<input type="hidden" name="option" value="${name}" />` +
+              `<label style="margin-left: 6px;" for="radio-new-${id}">${name}</label>` +
+            `</div>` +
+
+            `<button type="button" onclick="removeOption(${removeId})" class="image-button flexRow alignCenter">` +
+              `<img src="/static/admin/img/icon-deletelink.svg" alt="Add">` + 
+            `</button>` +
+          `</div>`
+  }
+
+</script>
+</div>
+
+
+
+{% block after_field_sets %}{% endblock %}
+
+{% block inline_field_sets %}
+{% for inline_admin_formset in inline_admin_formsets %}
+    {% include inline_admin_formset.opts.template %}
+{% endfor %}
+{% endblock %}
+
+{% block after_related_objects %}{% endblock %}
+
+{% block submit_buttons_bottom %}{% submit_row %}{% endblock %}
+
+{% block admin_change_form_document_ready %}
+    <script id="django-admin-form-add-constants"
+            src="{% static 'admin/js/change_form.js' %}"
+            {% if adminform and add %}
+                data-model-name="{{ opts.model_name }}"
+            {% endif %}
+            async>
+    </script>
+{% endblock %}
+
+{# JavaScript for prepopulated fields #}
+{% prepopulated_fields_js %}
+
+</div>
+</form></div>
+{% endblock %}
+

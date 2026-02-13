@@ -1,0 +1,53 @@
+# See https://help.github.com/articles/ignoring-files/ for more about ignoring files.
+
+# dependencies
+node_modules
+.pnp
+.pnp.js
+
+# testing
+/coverage
+
+# production
+/build
+celerybeat-schedule
+staticfiles
+
+# misc
+.DS_Store
+.env.local
+.env.development.local
+.env.test.local
+.env.production.local
+migrations
+
+
+# seperate git repo
+uni_parser
+
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# python related
+/bin
+/data
+/include
+/lib
+/lib64
+
+# cache
+/html_storage
+/media
+/backend/media
+
+# Byte-compiled / optimized / DLL files
+__pycache__
+*.py[cod]
+
+# Seperate client repository
+/frontend
+
+# Secrets
+/egefun_backend/egefun/settings.py
+gunicorn.prod.py

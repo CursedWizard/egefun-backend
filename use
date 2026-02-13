@@ -1,0 +1,306 @@
+#!/usr/bin/env python
+from subprocess import run
+from pathlib import Path
+import os
+import shutil
+from subprocess import run, call
+import argparse
+from typing import List
+import logging
+from rich.logging import RichHandler
+import signal
+
+FORMAT = "%(message)s"
+logging.basicConfig(
+    level="NOTSET", format=FORMAT, datefmt="[%X]", handlers=[RichHandler()]
+)
+
+BASE_DIR = Path(__file__).resolve().parent
+FRONTEND_SRC_PATH = Path("/mnt/progs/dev/sw/egefun-client")
+
+def rdelete(path, ignore: List[str] =[]):
+    """
+    Recursively deletes all the content in path directory,
+    ignoring files/dirs sepcified in ignore list
+    """
+    for file in os.listdir(path):
+        if file not in ignore:
+            file_path = Path(path).resolve() / file
+
+            if file_path.is_dir():
+                shutil.rmtree(file_path)
+            else:
+                file_path.unlink()
+
+def move_dir_contents(_src_path: str, _dst_path: str, only_files: bool = False):
+    '''
+    Move contents of source directory to destionation directory
+    overriding files with the same name
+    '''
+
+    dst_path = Path(_dst_path)
+    src_path = Path(_src_path)
+
+    if only_files:
+        src_path = src_path.glob("*.*")
+    else:
+        src_path = src_path.glob('*')
+
+    for src_file in src_path:
+        file_in_dst = dst_path / src_file.name
+        if file_in_dst.exists():
+            file_in_dst.unlink()
+            logging.info(f"Overriding '{file_in_dst}'...")
+        shutil.move(src_file, dst_path)
+
+
+def replace_html_file(v_name: str, cleared: bool = False):
+    # html_in_build = BASE_DIR / "frontend/build/index.html"
+
+    # if cleared:
+    html_in_build = BASE_DIR / "build/index.html"
+
+    html_dir_destination = BASE_DIR / f"egefun_backend/api/templates/{v_name}"
+
+    if not html_dir_destination.is_dir():
+        html_dir_destination.mkdir()
+
+    html_file_destination = html_dir_destination / "index.html"
+
+    if html_file_destination.is_file():
+        html_file_destination.unlink()
+        logging.info("Found html file in templates. Deleting it...")
+
+    logging.info("Copying file from \"" + str(html_in_build) + "\" to \"" +
+            str(html_file_destination) + "\"")
+    shutil.copy(html_in_build, html_file_destination)
+
+
+
+def remove_old_build():
+    old_build = BASE_DIR / "build"
+
+    if old_build.is_dir():
+        logging.info("Found previous build in base directory. Removing it...")
+        rdelete(old_build, [".git"])
+
+
+def move_js_code():
+    global BASE_DIR
+    dst_build_path = BASE_DIR / "build" / "static" / "js"
+    src_build_path = FRONTEND_SRC_PATH / "build" / "static" / "js"
+
+    if src_build_path.is_dir():
+        logging.info(f"Moving js/ contents to \"/{dst_build_path}\"...")
+        move_dir_contents(str(src_build_path), str(dst_build_path))
+    else:
+        logging.info("Failed to find the build/static/js folder in frontend directory...")
+
+
+def move_other_build_files():
+    dst_build_path = BASE_DIR / "build"
+    src_build_path = FRONTEND_SRC_PATH / "build"
+
+    if src_build_path.is_dir():
+        logging.info(f"Moving inner build/ files to \"/{dst_build_path}\"...")
+        move_dir_contents(str(src_build_path), str(dst_build_path), True)
+    else:
+        logging.info("Failed to find the build/ folder in frontend directory...")
+
+
+def move_css_code():
+    dst_build_path = BASE_DIR / "build" / "static" / "css"
+    src_build_path = FRONTEND_SRC_PATH / "build" / "static" / "css"
+
+    if src_build_path.is_dir():
+        logging.info(f"Moving css/ contents to \"/{dst_build_path}\"...")
+        move_dir_contents(str(src_build_path), str(dst_build_path))
+    else:
+        logging.info("Failed to find the build/static/css folder in frontend directory...")
+
+
+def move_new_build():
+    dst_build_path = BASE_DIR / "build"
+    src_build_path = FRONTEND_SRC_PATH / "build"
+
+    if src_build_path.is_dir():
+        logging.info(f"Moving frontend/build/ to the build/...")
+        # shutil.move(src_build_path, dst_build_path)
+        move_dir_contents(str(src_build_path), str(dst_build_path))
+    else:
+        logging.info("Failed to find the build/ folder in frontend directory...")
+
+
+def create_new_build():
+    frontend_dir = FRONTEND_SRC_PATH
+    logging.info("Building new bundle...")
+    run(["yarn", "run", "build"], cwd=frontend_dir)
+
+def git_add_project(path=BASE_DIR):
+    logging.info("Adding to git...")
+    run(["git", "add", "-A"], cwd=path)
+
+def git_pull():
+    run(["git", "pull"], cwd=BASE_DIR)
+    run(["git", "pull"], cwd=BASE_DIR / "build")
+
+def git_commit(message: str, path=BASE_DIR):
+    logging.info("Committing changes...")
+    run(["git", "commit", "-m", message], cwd=path)
+
+def git_push(path=BASE_DIR):
+    logging.info("Pushing rep...")
+    run(["git", "push"], cwd=path)
+
+def git_add_build():
+    global BASE_DIR
+    build_dir = BASE_DIR / "build"
+    logging.info("Adding new build to the git...")
+    run(["git", "add", str(build_dir) + "/*"])
+
+def reinit_app(func=None):
+    git_pull()
+    run(["docker-compose", "-f", "docker-compose.prod.yml", "down"])
+    run(["docker-compose", "-f", "docker-compose.prod.yml", "up", "-d"])
+
+def restart_app(func=None):
+    git_pull()
+    call("docker exec -it egefun_backend_container bash -c 'kill -HUP 21'", shell=True)
+
+def if_frontend_modified_in_last_commit():
+# result = run(["git", "diff", "--name-only", "--cached"], capture_output=True)
+    result = run(["git", "diff", "--name-only", "HEAD", "HEAD~1"], capture_output=True)
+    file_name_list = result.stdout.decode().splitlines()
+
+    commit_contains_files_from_frontend = False
+
+    for fn in file_name_list:
+        if "frontend" in fn:
+            commit_contains_files_from_frontend = True
+            break
+
+    # if commit_contains_files_from_frontend:
+    #     logging.info("Looks like changes to the frontend code are made. Creating a new build...")
+    #     remove_old_build()
+    #     create_new_build()
+    #     move_new_build()
+    #     replace_html_file()
+    #     # git_add_build()
+    #     logging.info("Done!")
+
+    return commit_contains_files_from_frontend
+
+
+def rsync_cmd(dir_exclude: List[str], s_from: str, s_to: str):
+    base_cmd = "rsync -rvu"
+    for dir in dir_exclude:
+        base_cmd += " --exclude " + f"'{dir}'"
+    base_cmd += f" {s_from} {s_to}"
+
+    return base_cmd
+
+
+def call_build(n: str, v: str, clear: bool, func=None):
+    if v == "":
+        logging.info("You forgot to specify commit message!\nUse [-v \"2.2.3\"] for example")
+        return
+
+    logging.info("Calling build...")
+    create_new_build()
+
+    if clear:
+        remove_old_build()
+        move_new_build()
+    else:
+        move_css_code()
+        move_js_code()
+        move_other_build_files()
+
+    replace_html_file(n, clear)
+    git_add_project()
+    git_commit(v)
+    git_push()
+
+    # commit build folder
+    git_add_project(BASE_DIR / "build")
+    git_commit(v, BASE_DIR / "build")
+    git_push(BASE_DIR / "build")
+
+def test_git(func=None):
+    git_add_project()
+    git_commit("test commit")
+
+def call_rsync(t: str, func=None):
+    logging.info("Calling rsync...")
+
+    dir_exclude = ["html_storage", "backend/media", "frontend", "data"]
+    s_from = "./"
+    s_to = "root@frostgem.ru:/server"
+    cmd = rsync_cmd(dir_exclude, s_from, s_to)
+
+    # Using rsync is deprecated
+    # os.system(cmd)
+
+def django_manage(cmd: List[str], m: bool, func=None):
+    base_cmd = "docker exec -it egefun_backend_container python manage.py"
+
+    if m:
+        base_cmd += " manage"
+
+    # cwd = BASE_DIR / "egefun"
+
+    final_cmd = base_cmd + " " + " ".join(cmd)
+    call(final_cmd, shell=True)
+
+def run_app(cmd: List[str], func=None):
+    assert len(cmd) == 1
+    assert cmd[0] == "dev" or cmd[0] == "prod"
+
+    signal.signal(signal.SIGINT, lambda sign, frame: 0)
+    base_cmd = "docker-compose "
+    if cmd[0] == "dev":
+        logging.info("Running in development mode...")
+        call(base_cmd + "up", shell=True)
+    else:
+        logging.info("Running in production mode...")
+        call(base_cmd + "-f docker-compose.prod.yml up", shell=True)
+
+
+def main():
+    parser = argparse.ArgumentParser(description='Script to ease the '
+            'production related routine')
+    sub = parser.add_subparsers(help='sub-command help')
+
+    build = sub.add_parser('build', help='build the client')
+    build.add_argument('-n', nargs="?", type=str, default="main")
+    build.add_argument('-v', nargs="?", type=str, default="")
+    build.add_argument('--clear', action='store_true', default=False)
+    build.set_defaults(func=call_build)
+
+    test = sub.add_parser('rsync', help='make migrations')
+    test.add_argument('-t', nargs="?", type=str, default="sync")
+    test.set_defaults(func=call_rsync)
+
+    django = sub.add_parser('django', help='django manage command')
+    django.add_argument('-m', action='store_true', default=False)
+    django.add_argument('cmd', nargs="+")
+    django.set_defaults(func=django_manage)
+
+    run = sub.add_parser('run')
+    run.add_argument('cmd', nargs="+")
+    run.set_defaults(func=run_app)
+
+    reinit = sub.add_parser('reinit')
+    reinit.set_defaults(func=reinit_app)
+
+    restart = sub.add_parser('restart')
+    restart.set_defaults(func=restart_app)
+
+    # test = sub.add_parser('test', help='django manage command')
+    # test.set_defaults(func=test_git)
+
+    args = parser.parse_args()
+    args.func(**vars(args))
+
+
+main()

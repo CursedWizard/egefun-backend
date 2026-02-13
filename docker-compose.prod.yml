@@ -1,0 +1,52 @@
+version: "3.8"
+services:
+  egefun_db:
+    image: mariadb
+    container_name: egefun_db
+    environment:
+      MARIADB_ROOT_PASSWORD: ${DB_ROOT_PASSWORD}
+      MARIADB_DATABASE: ${DB_NAME}
+    volumes:
+      - ./data/egefun_db:/var/lib/mysql
+  egefun_backend:
+    image: funtik/egefun
+    build: ./egefun_backend
+    restart: on-failure
+    volumes:
+      - ./egefun_backend:/egefun
+    container_name: egefun_backend_container
+    command: sh -c "./wait-for egefun_db:3306 && python manage.py collectstatic --no-input && python manage.py migrate && gunicorn egefun.asgi:application --config gunicorn.prod.py"
+    # ports:
+    #   - 8000:8000
+    depends_on:
+      - egefun_db
+      - redis
+  redis:
+    image: redis
+    # ports:
+    #   - '6379:6379'
+    command: redis-server --save 60 1 --loglevel warning
+    # command: redis-server --save "" --appendonly no --loglevel warning
+    volumes: 
+      - ./data/cache:/data
+  celery:
+      image: funtik/egefun
+      command: sh -c "./wait-for egefun_backend:8000 && celery -A egefun.celery worker -B"
+      volumes:
+      - ./egefun_backend:/egefun
+      depends_on:
+        - egefun_backend
+        - redis
+  nginx:
+    image: nginx:latest
+    container_name: egefun_nginx_container
+    ports:
+      - 8080:8080
+    depends_on:
+      - egefun_backend
+    volumes:
+      - ./nginx/nginx-setup.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./egefun_backend/staticfiles/admin:/var/www/frontend/admin
+      - ./build/static:/var/www/frontend/static
+      - ./images:/var/www/media/images
+

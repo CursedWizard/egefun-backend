@@ -1,0 +1,43 @@
+[[source]]
+url = "https://pypi.org/simple"
+verify_ssl = true
+name = "pypi"
+
+[packages]
+aniso8601 = "*"
+asgiref = "*"
+django = "*"
+graphql-core = "*"
+graphql-relay = "*"
+mysqlclient = "*"
+promise = "*"
+pytz = "*"
+rx = "*"
+singledispatch = "*"
+six = "*"
+sqlparse = "*"
+text-unidecode = "*"
+django-cors-headers = "*"
+gunicorn = "*"
+pillow = "*"
+transliterate = "*"
+cssselect = "*"
+lxml = "*"
+beautifulsoup4 = "*"
+requests = "*"
+django-filter = "*"
+django-cleanup = "*"
+channels = "*"
+uvicorn = {extras = ["standard"], version = "*"}
+websockets = "*"
+channels-redis = "*"
+strawberry-graphql = "*"
+redis = "*"
+rich = "*"
+celery = {extras = ["redis"], version = "*"}
+django-stubs = {extras = ["compatible-mypy"], version = "*"}
+
+[dev-packages]
+
+[requires]
+python_version = "3.11"
